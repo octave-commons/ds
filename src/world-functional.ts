@@ -173,20 +173,32 @@ export const countEntitiesByQuery = (world: World, query: Query): number => {
 };
 
 // Batch operations
-export const destroyEntitiesByQuery = (world: World, query: Query): number => {
-    const entitiesToDestroy: Entity[] = [];
+type WorldCommandBuffer = ReturnType<World['beginTick']>;
+
+const runCommandForEntities = (
+    world: World,
+    query: Query,
+    apply: (command: WorldCommandBuffer, entity: Entity) => void,
+): number => {
+    const entities: Entity[] = [];
     for (const [entity] of world.iter(query)) {
-        entitiesToDestroy.push(entity);
+        entities.push(entity);
     }
 
     const command = world.beginTick();
-    for (const entity of entitiesToDestroy) {
-        command.destroyEntity(entity);
+    for (const entity of entities) {
+        apply(command, entity);
     }
     command.flush();
     world.endTick();
 
-    return entitiesToDestroy.length;
+    return entities.length;
+};
+
+export const destroyEntitiesByQuery = (world: World, query: Query): number => {
+    return runCommandForEntities(world, query, (command, entity) => {
+        command.destroyEntity(entity);
+    });
 };
 
 export const addComponentToEntitiesByQuery = <T>(
@@ -195,19 +207,9 @@ export const addComponentToEntitiesByQuery = <T>(
     componentType: ComponentType<T>,
     value?: T,
 ): number => {
-    const entitiesToUpdate: Entity[] = [];
-    for (const [entity] of world.iter(query)) {
-        entitiesToUpdate.push(entity);
-    }
-
-    const command = world.beginTick();
-    for (const entity of entitiesToUpdate) {
+    return runCommandForEntities(world, query, (command, entity) => {
         command.add(entity, componentType, value);
-    }
-    command.flush();
-    world.endTick();
-
-    return entitiesToUpdate.length;
+    });
 };
 
 export const removeComponentFromEntitiesByQuery = <T>(
@@ -215,19 +217,9 @@ export const removeComponentFromEntitiesByQuery = <T>(
     query: Query,
     componentType: ComponentType<T>,
 ): number => {
-    const entitiesToUpdate: Entity[] = [];
-    for (const [entity] of world.iter(query)) {
-        entitiesToUpdate.push(entity);
-    }
-
-    const command = world.beginTick();
-    for (const entity of entitiesToUpdate) {
+    return runCommandForEntities(world, query, (command, entity) => {
         command.remove(entity, componentType);
-    }
-    command.flush();
-    world.endTick();
-
-    return entitiesToUpdate.length;
+    });
 };
 
 // Utility operations
